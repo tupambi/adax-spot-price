@@ -1,0 +1,37 @@
+# Adax heaters against the Swedish spot price (adax.py): every hour, set each room from the current hour's price.
+name: Adax
+
+on:
+  schedule:
+    - cron: "2 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "rooms (list your Adax rooms), run --dry (show what it would do, change nothing) or run (apply the rules now)"
+        default: rooms
+
+concurrency:
+  group: adax
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: adax-state.json
+          key: adax-state-${{ github.run_id }}
+          restore-keys: adax-state-
+      - run: python3 adax.py $MODE
+        env:
+          ADAX_CLIENT_ID: ${{ secrets.ADAX_CLIENT_ID }}
+          ADAX_CLIENT_SECRET: ${{ secrets.ADAX_CLIENT_SECRET }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'run' }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('adax-state.json') != ''
+        with:
+          path: adax-state.json
+          key: adax-state-${{ github.run_id }}
