@@ -49,7 +49,10 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
 
    Set `area` to your price area: `SE1`, `SE2`, `SE3` or `SE4`.
 6. **Do a dry run first.** Run the workflow with the mode `run --dry`. The log shows what it would change without changing anything.
-7. **Go live.** That's it: the workflow now runs at two minutes past every hour. You can also start it by hand with the mode `run`.
+7. **Go live.** The workflow has a built-in hourly schedule, but GitHub often delays scheduled runs by hours or skips them. For reliable timing, trigger it from [cron-job.org](https://cron-job.org) (free) every hour:
+   - Make a fine-grained GitHub token with access to **only this repository** and **Actions: Read and write**.
+   - On cron-job.org, create a job running every hour (time zone Europe/Stockholm) that sends a `POST` to `https://api.github.com/repos/YOUR-NAME/YOUR-REPO/actions/workflows/adax.yml/dispatches`, with the body `{"ref":"main","inputs":{"mode":"run"}}` and these headers: `Accept: application/vnd.github+json`, `Authorization: Bearer YOUR-TOKEN`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`.
+   - A test run should answer **204**, and a new run shows up under **Actions**.
 
 ## Settings in `adax.json`
 
@@ -67,7 +70,8 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
 
 - **It costs nothing.** GitHub Actions is free for public repositories, and a private one stays far below the free monthly minutes: each run takes a few seconds.
 - **GitHub pauses scheduled workflows** in a public repository after 60 days without any commits. If that happens, open **Actions** and enable it again, or keep your copy private.
-- **GitHub's schedule isn't exact.** A run can start a few minutes late when GitHub is busy.
+- **GitHub's own schedule is unreliable.** Runs can be hours late or skipped, which is why step 7 uses cron-job.org. Keep the built-in schedule as a backup: a second run in the same hour changes nothing.
+- **Adax can be slow to report a change.** The script always undoes its own change when the expensive hours end, even if Adax still shows the old target.
 - The prices are averaged per hour from the quarter-hour prices.
 
 ## Disclaimer
