@@ -43,6 +43,7 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
      "expensive_hours": 6,
      "cheap_hours": 4,
      "min_spread_ore": 30,
+     "min_gain_ore": 50,
      "min_temp": 17
    }
    ```
@@ -64,6 +65,7 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
 | `expensive_hours` | `6` | How many of the day's priciest hours count as expensive |
 | `cheap_hours` | `4` | How many of the cheapest hours count as cheap |
 | `min_spread_ore` | `30` | Do nothing on days when prices differ by less than this |
+| `min_gain_ore` | `50` | Only lower the heat if the expensive hours cost at least this much more than the hour or two after them (when the heat is bought back), and only raise it if the cheap hours cost this much less than the next four. Reheating draws a lot of power at once, so a small price gap saves nothing. `100` = 1 kr |
 | `min_temp` | `17` | Never set a room lower than this; a room's own `min` overrides it |
 
 ## Good to know
