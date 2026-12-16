@@ -128,7 +128,9 @@ def main():
         baseline = last["baseline"] if last and abs(cur - last["set"]) < 0.05 else cur
         want = wanted(m, baseline, c, cfg)
         state[str(r["id"])] = {"baseline": baseline, "set": want}
-        if abs(cur - want) < 0.05:
+        # Adax can keep reporting the schedule's target while our change is in force, so also send when we
+        # need to undo what we set last time, even if the reported target already looks right.
+        if abs(cur - want) < 0.05 and not (last and abs(last["set"] - want) >= 0.05):
             print("  %-20s stays at %.1f (baseline %.1f)" % (name, want, baseline))
             continue
         print("  %-20s %.1f -> %.1f (baseline %.1f)" % (name, cur, want, baseline))
