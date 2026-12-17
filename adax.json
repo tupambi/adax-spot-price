@@ -3,9 +3,9 @@
   "rooms": {},
   "setback": 2,
   "boost": 1,
-  "expensive_hours": 6,
   "cheap_hours": 4,
   "min_spread_ore": 30,
   "min_gain_ore": 50,
+  "lookahead_hours": 8,
   "min_temp": 17
 }

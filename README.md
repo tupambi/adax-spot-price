@@ -6,12 +6,12 @@ From [@technestsetup](https://www.instagram.com/technestsetup).
 
 ## What it does
 
-Every hour it fetches today's spot price for your area from [elprisetjustnu.se](https://www.elprisetjustnu.se), and then:
+Every hour it fetches the spot prices for your area from [elprisetjustnu.se](https://www.elprisetjustnu.se) (today's, plus tomorrow's once they're out around 13:00), and then:
 
 | Hour | What happens |
 | --- | --- |
-| One of the **6 most expensive** hours of the day | Each room drops **2°** (never below its minimum, 17° by default) |
-| One of the **4 cheapest** hours | Each room goes up **1°**, to store heat |
+| The price is at least **50 öre** above the cheapest of the **next 8 hours** | Each room drops **2°** (never below its minimum, 17° by default). The heat is bought back once it's actually cheaper |
+| One of the day's **4 cheapest** hours, with an hour at least **50 öre** dearer within the next 6 | Each room goes up **1°**, to store heat |
 | Any other hour | The room stays at its normal temperature |
 
 It works on top of your own heater schedule. The temperature the heater is set to, by you or by the schedule in the Adax app, is the baseline. If that changes, the script picks up the new value. A room that is already at or below its minimum (for example in vacation mode) is left alone.
@@ -40,10 +40,10 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
      },
      "setback": 2,
      "boost": 1,
-     "expensive_hours": 6,
      "cheap_hours": 4,
      "min_spread_ore": 30,
      "min_gain_ore": 50,
+     "lookahead_hours": 8,
      "min_temp": 17
    }
    ```
@@ -60,12 +60,12 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `area` | `SE3` | Swedish price area |
-| `setback` | `2` | Degrees down in the expensive hours |
+| `setback` | `2` | Degrees down in the setback hours |
 | `boost` | `1` | Degrees up in the cheap hours |
-| `expensive_hours` | `6` | How many of the day's priciest hours count as expensive |
 | `cheap_hours` | `4` | How many of the cheapest hours count as cheap |
 | `min_spread_ore` | `30` | Do nothing on days when prices differ by less than this |
-| `min_gain_ore` | `50` | Only lower the heat if the expensive hours cost at least this much more than the hour or two after them (when the heat is bought back), and only raise it if the cheap hours cost this much less than the next four. Reheating draws a lot of power at once, so a small price gap saves nothing. `100` = 1 kr |
+| `min_gain_ore` | `50` | How much dearer an hour must be than the cheapest coming hour before the heat is lowered (and how much dearer the coming hours must be before it's raised). Prices climb and fall gradually and reheating draws a lot of power at once, so a small gap saves nothing. `100` = 1 kr |
+| `lookahead_hours` | `8` | How many coming hours to compare with |
 | `min_temp` | `17` | Never set a room lower than this; a room's own `min` overrides it |
 
 ## Good to know
@@ -73,7 +73,7 @@ If the day's prices barely differ (less than 30 öre between the cheapest and de
 - **It costs nothing.** GitHub Actions is free for public repositories, and a private one stays far below the free monthly minutes: each run takes a few seconds.
 - **GitHub pauses scheduled workflows** in a public repository after 60 days without any commits. If that happens, open **Actions** and enable it again, or keep your copy private.
 - **GitHub's own schedule is unreliable.** Runs can be hours late or skipped, which is why step 7 uses cron-job.org. Keep the built-in schedule as a backup: a second run in the same hour changes nothing.
-- **Adax can be slow to report a change.** The script always undoes its own change when the expensive hours end, even if Adax still shows the old target.
+- **Adax can be slow to report a change.** The script always undoes its own change when the setback ends, even if Adax still shows the old target.
 - The prices are averaged per hour from the quarter-hour prices.
 
 ## Disclaimer

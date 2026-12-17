@@ -6,13 +6,12 @@ Add --dry to print what would change instead of changing it.
 
 Secrets (environment): ADAX_CLIENT_ID (the Account ID in the Adax WiFi app) and
 ADAX_CLIENT_SECRET (a password from Account > Remote user client API > Add credential).
-Rules (adax.json): the heater's own target (set by you or by the schedule in the Adax app) is the baseline. In the
-most expensive hours of the day a room is set back by `setback` degrees (never below its `min`, or `min_temp`), in
-the cheapest hours it is raised by `boost` degrees, otherwise it sits at the baseline. If the day's prices barely
-differ (less than `min_spread_ore`) or can't be fetched, everything stays at the baseline.
-A setback or boost only happens when it pays: an expensive run of hours must cost at least `min_gain_ore` more than the
-hour or two after it (when the heat is bought back), and a cheap run at least that much less than the four hours after.
-`area` is your price area: SE1, SE2, SE3 or SE4 (prices from elprisetjustnu.se).
+Rules (adax.json): the heater's own target (set by you or by the schedule in the Adax app) is the baseline. An hour
+is a setback hour, `setback` degrees down (never below a room's `min`, or `min_temp`), when its price is at least
+`min_gain_ore` above the cheapest of the next `lookahead_hours` hours: the heat is then bought back clearly cheaper.
+One of the day's `cheap_hours` cheapest hours is a boost hour, `boost` degrees up, when the next six hours include one
+at least `min_gain_ore` dearer. Otherwise a room sits at its baseline. If the day's prices barely differ (less than
+`min_spread_ore`) or can't be fetched, everything stays at the baseline.
 The baseline is learned: if a room's target is not what this job set last time, someone or the schedule changed it,
 and the new value becomes the baseline. What the job set last time is kept in adax-state.json (the workflow's cache).
 """
@@ -60,16 +59,6 @@ def prices_for(day, area):
     return {h: sum(v) / len(v) for h, v in hours.items()}
 
 
-def block_of(h, hours):
-    """The run of back-to-back hours in `hours` that contains h."""
-    lo = hi = h
-    while lo - 1 in hours:
-        lo -= 1
-    while hi + 1 in hours:
-        hi += 1
-    return range(lo, hi + 1)
-
-
 def mode(now, cfg):
     """('saving' | 'boost' | 'comfort', this hour's price in öre or None)"""
     area = cfg.get("area", "SE3")
@@ -79,39 +68,29 @@ def mode(now, cfg):
         print("no prices, staying at comfort:", e)
         return "comfort", None
     price = ore.get(now.hour)
-    if len(ore) < 23 or max(ore.values()) - min(ore.values()) < cfg["min_spread_ore"]:
+    if len(ore) < 23 or price is None or max(ore.values()) - min(ore.values()) < cfg["min_spread_ore"]:
         return "comfort", price
-    ranked = sorted(ore, key=ore.get)
-    dear, cheap = cfg["expensive_hours"], cfg["cheap_hours"]
-    dear = set(ranked[len(ranked) - dear:] if dear > 0 else [])
-    cheap = set(ranked[:cheap] if cheap > 0 else [])
-    if now.hour not in dear | cheap:
-        return "comfort", price
-
-    # Only worth it when the price really differs from the hours the heat is bought back (after a setback) or
-    # would otherwise be needed (after a boost): reheating draws a lot at once, so a small gap saves nothing.
-    block = block_of(now.hour, dear if now.hour in dear else cheap)
-    later = [ore[h] for h in range(block[-1] + 1, 24) if h in ore]
-    if len(later) < 4:   # the block runs into the evening: tomorrow's prices are out after about 13:00
+    # Prices climb and fall over several hours, so compare this hour with the coming ones (tomorrow's are out
+    # after about 13:00) rather than with the hour next to it.
+    ahead = cfg.get("lookahead_hours", 8)
+    later = [ore[h] for h in range(now.hour + 1, 24) if h in ore]
+    if len(later) < ahead:
         try:
             nxt = prices_for(now.date() + datetime.timedelta(days=1), area)
             later += [nxt[h] for h in sorted(nxt)]
         except Exception:
             pass
-    here = sum(ore[h] for h in block) / len(block)
-    gain = cfg.get("min_gain_ore", 0)
-    if now.hour in dear:
-        after = later[:2]   # the reheat after a setback lands in the next hour or two
-        diff = here - sum(after) / len(after) if after else 0
-        if diff >= gain:
-            return "saving", price
-        print("expensive hour, but only %.0f öre dearer than when the heat is bought back (need %d): comfort" % (diff, gain))
+    later = later[:ahead]
+    if not later:
         return "comfort", price
-    after = later[:4]   # heat stored in a boost covers the next few hours
-    diff = sum(after) / len(after) - here if after else 0
-    if diff >= gain:
+    gain = cfg.get("min_gain_ore", 50)
+    # Setback: the heat not used now is bought back later; worth it when that can happen clearly cheaper.
+    if price - min(later) >= gain:
+        return "saving", price
+    # Boost: one of the day's cheapest hours, with clearly dearer hours coming that the stored heat helps cover.
+    cheap = cfg["cheap_hours"]
+    if now.hour in (sorted(ore, key=ore.get)[:cheap] if cheap > 0 else []) and max(later[:6]) - price >= gain:
         return "boost", price
-    print("cheap hour, but only %.0f öre cheaper than the hours after it (need %d): comfort" % (diff, gain))
     return "comfort", price
 
 
